@@ -1,208 +1,238 @@
 # Vite Plugin Generate HTML
 
-This plugin allows you to define separate output files for JavaScript and CSS bundles. It generates `<script>` and `<link>` elements from entry files and writes them to specified output files.
+A Vite plugin that writes generated `<script>` and `<link>` tags to separate files during the build.
 
-This is particularly useful when:
+The plugin reads Vite/Rollup output entry chunks, uses their final hashed asset filenames, and writes:
 
-- Your bundles include a hash in the filename that changes with every compilation.
-- You have multiple views that need to include these JS and CSS bundles.
-- You want to output files in formats like `.html`, `.cshtml` (Razor), `.php`, etc.
+- one file containing `<script>` tags for JavaScript entry chunks
+- one file containing `<link>` tags for CSS imported by those entry chunks
 
-Inspired by Webpack's `HtmlWebpackPlugin`, this plugin provides similar functionality for Vite.
+This is useful when your application shell is rendered outside Vite, for example in `.html`, `.cshtml` (Razor), `.php`, or another server-rendered template, but you still need references to Vite's hashed build assets.
+
+It is inspired by Webpack's `HtmlWebpackPlugin` and is intended for similar use cases in Vite projects where generated asset tags need to be written into external template files.
 
 ---
 
 ## Installation
 
-Install the plugin using npm:
-
 ```bash
 npm install --save-dev vite-plugin-generate-html
 ```
 
+## Requirements
+
+- Node.js 18 or newer
+- npm 8 or newer
+
 ---
 
-## Parameters
-
-The plugin accepts the following configuration options:
+## Usage
 
 ```ts
-{
+// vite.config.ts
+import { resolve } from "node:path";
+import { defineConfig } from "vite";
+import generateHtmlFiles from "vite-plugin-generate-html";
+
+export default defineConfig({
+  build: {
+    rollupOptions: {
+      input: {
+        app: resolve(__dirname, "src/main.ts"),
+      },
+    },
+  },
+  plugins: [
+    generateHtmlFiles({
+      publicDir: "/dist/",
+      jsEntryFile: resolve(__dirname, "../templates/javascript.html"),
+      cssEntryFile: resolve(__dirname, "../templates/css.html"),
+    }),
+  ],
+});
+```
+
+If `src/main.ts` imports CSS:
+
+```ts
+import "./styles.css";
+```
+
+the generated files can look like this after a Vite build.
+
+`javascript.html`:
+
+```html
+<script type="module" src="/dist/app.abc123.js"></script>
+```
+
+`css.html`:
+
+```html
+<link href="/dist/app.abc123.css" rel="stylesheet" media="all" />
+```
+
+The plugin overwrites both configured output files on each build.
+
+---
+
+## Options
+
+```ts
+interface VitePluginGenerateHtmlOptions {
   /**
-   * Directory to serve as plain static assets.
+   * URL prefix added before generated JavaScript and CSS filenames.
+   *
    * @default "/dist/"
    */
   publicDir?: string;
 
   /**
-   * The file to write the generated `<script>` HTML to.
+   * File path where generated `<script>` tags are written.
    */
   jsEntryFile: string;
 
   /**
-   * The file to write the generated `<link>` HTML to.
+   * File path where generated `<link>` tags are written.
    */
   cssEntryFile: string;
 
   /**
-   * Custom attributes for `<script>` and `<link>` elements for specific entry points.
-   *
-   * - Entry point names must match those defined in your Vite configuration.
-   * - If `output` is used, all entry points must be defined unless filtered using the `chunks` parameter.
-   * - Default attributes:
-   *   - `<script>`: `['type="module"']`
-   *   - `<link>`: `['rel="stylesheet"', 'media="all"']`
-   *
-   * @default []
-   * @example
-   * output: [
-   *   {
-   *     main: {
-   *       attrs: ['type="module"', 'data-foo="bar"'],
-   *       linkAttrs: ['rel="stylesheet"', 'media="all"']
-   *     }
-   *   }
-   * ]
+   * Custom attributes for generated tags by entry chunk name.
    */
   output?: Array<
     Record<
       string,
       {
-        /**
-         * Attributes for the generated `<script>` element.
-         */
         attrs: string[];
-
-        /**
-         * Attributes for the generated `<link>` element.
-         */
         linkAttrs: string[];
       }
     >
   >;
 
   /**
-   * Limit the plugin to handle only specific entry points.
-   *
-   * - By default, all entry points are handled.
-   * - Use this to define different output paths for specific entries.
-   *
-   * @default []
-   * @example
-   * chunks: ["app", "otherEntry"]
+   * Limit generation to specific entry chunk names.
+   * By default, all entry chunks are handled.
    */
   chunks?: string[];
 }
 ```
 
----
+### `publicDir`
 
-## Basic Usage
+`publicDir` is used as a URL prefix for generated asset references. It is not read from disk.
 
-### Step 1: Import CSS in Your Main Entry File
+For example, with `publicDir: "/assets/"` and an output chunk named `app.abc123.js`, the generated script tag uses:
 
-Ensure your main entry file (e.g., `main.ts`) imports the required CSS:
-
-```js
-import "sass/styles.scss";
-
-// Other entry-related code
-import { createApp } from "vue";
-
-const app = createApp({});
-app.mount("#app");
+```html
+<script type="module" src="/assets/app.abc123.js"></script>
 ```
 
-### Step 2: Configure the Plugin in `vite.config.ts`
+### `jsEntryFile`
 
-Add the plugin to your Vite configuration:
+Required. The file path where generated `<script>` tags are written.
+
+### `cssEntryFile`
+
+Required. The file path where generated `<link>` tags are written.
+
+Only CSS imported by handled Vite entry chunks is included. If a handled entry chunk has no imported CSS, no link tag is generated for that chunk.
+
+### `output`
+
+Use `output` to customize attributes for specific entry chunk names.
 
 ```ts
-// vite.config.ts
-import { resolve as pathResolve } from "path";
-import { defineConfig } from "vite";
-import VitePluginGenerateHtmlFiles from "vite-plugin-generate-html";
-
-export default defineConfig({
-  build: {
-    rollupOptions: {
-      input: {
-        app: pathResolve(__dirname, "src/main.ts"),
-        // otherEntry: pathResolve(__dirname, "src/other_entry.ts")
+generateHtmlFiles({
+  publicDir: "/dist/",
+  jsEntryFile: resolve(__dirname, "../templates/javascript.html"),
+  cssEntryFile: resolve(__dirname, "../templates/css.html"),
+  output: [
+    {
+      app: {
+        attrs: ['type="module"', "defer", 'data-entry="app"'],
+        linkAttrs: ['rel="stylesheet"', 'media="all"'],
       },
     },
-  },
-  plugins: [
-    VitePluginGenerateHtmlFiles({
-      publicDir: "/dist/",
-      jsEntryFile: pathResolve(__dirname, "../some/dir/for/javascript.html"),
-      cssEntryFile: pathResolve(__dirname, "../some/dir/for/css.html"),
-    }),
-    // Reuse the plugin for another entry with custom output options:
-    // VitePluginGenerateHtmlFiles({
-    //   publicDir: "/dist/",
-    //   jsEntryFile: pathResolve(__dirname, "../some/dir/for/another-javascript.html"),
-    //   cssEntryFile: pathResolve(__dirname, "../some/dir/for/another-css.html"),
-    //   output: [
-    //     {
-    //       otherEntry: {
-    //         attrs: ['type="module"', 'data-foo="bar"'],
-    //         linkAttrs: ['rel="stylesheet"', 'media="all"'],
-    //       },
-    //     },
-    //   ],
-    //   chunks: ["otherEntry"],
-    // }),
   ],
 });
 ```
 
-### Step 3: Generated Output
-
-After building your project, the plugin will generate the following files (paths may vary based on your configuration):
-
-#### `javascript.html`
+Generated output:
 
 ```html
-<script type="module" src="/dist/app.[hash].js"></script>
+<script type="module" defer data-entry="app" src="/dist/app.abc123.js"></script>
 ```
-
-#### `css.html`
 
 ```html
-<link href="/dist/main.[hash].css" rel="stylesheet" media="all" />
+<link href="/dist/app.abc123.css" rel="stylesheet" media="all" />
 ```
 
-> **Note:** The plugin will overwrite the contents of the specified output files.
+When `output` is provided, each handled entry chunk must have a matching key for script generation. If you only want to configure some entries, combine `output` with `chunks`.
+
+Default attributes are used when `output` is omitted:
+
+- `<script>`: `type="module"`
+- `<link>`: `rel="stylesheet" media="all"`
+
+### `chunks`
+
+Use `chunks` to generate files for only specific entry chunk names.
+
+```ts
+generateHtmlFiles({
+  publicDir: "/dist/",
+  jsEntryFile: resolve(__dirname, "../templates/admin-javascript.html"),
+  cssEntryFile: resolve(__dirname, "../templates/admin-css.html"),
+  chunks: ["admin"],
+});
+```
+
+This is helpful when a Vite build has multiple entry points and you want separate generated files for different pages or templates.
 
 ---
 
-## Advanced Usage
+## Multiple Entry Points
 
-### Custom Attributes for Entry Points
-
-You can define custom attributes for `<script>` and `<link>` elements for specific entry points using the `output` parameter:
+You can use the plugin more than once to write separate files for different entry chunks.
 
 ```ts
-output: [
-  {
-    main: {
-      attrs: ['type="module"', 'data-foo="bar"'],
-      linkAttrs: ['rel="stylesheet"', 'media="all"'],
-    },
-  },
+plugins: [
+  generateHtmlFiles({
+    publicDir: "/dist/",
+    jsEntryFile: resolve(__dirname, "../templates/app-js.html"),
+    cssEntryFile: resolve(__dirname, "../templates/app-css.html"),
+    chunks: ["app"],
+  }),
+  generateHtmlFiles({
+    publicDir: "/dist/",
+    jsEntryFile: resolve(__dirname, "../templates/admin-js.html"),
+    cssEntryFile: resolve(__dirname, "../templates/admin-css.html"),
+    chunks: ["admin"],
+    output: [
+      {
+        admin: {
+          attrs: ['type="module"', 'data-entry="admin"'],
+          linkAttrs: ['rel="stylesheet"', 'media="all"'],
+        },
+      },
+    ],
+  }),
 ];
 ```
 
-### Handling Specific Chunks
+---
 
-Use the `chunks` parameter to limit the plugin to specific entry points:
+## Errors
 
-```ts
-chunks: ["app", "otherEntry"];
-```
+The plugin throws an error when:
 
-This allows you to reuse the plugin for different entries with separate configurations.
+- `jsEntryFile` is missing
+- `cssEntryFile` is missing
+- `output` is not an array
+- no handled entry chunks are found
+- `output` is provided but a handled entry chunk has no matching configuration
+- `attrs` or `linkAttrs` is not an array for a matching entry
 
 ---
 
