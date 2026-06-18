@@ -1,6 +1,6 @@
 {
   "name": "vite-plugin-generate-html",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "A Vite plugin to generate separate output files for JavaScript and CSS bundles with customizable attributes.",
   "license": "MIT",
   "author": {
@@ -27,7 +27,8 @@
   "scripts": {
     "build": "tsc",
     "prepare": "npm run build",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "pretest": "npm run build",
+    "test": "node --test",
     "version": "git add -A ."
   },
   "repository": {
@@ -39,10 +40,10 @@
   },
   "homepage": "https://github.com/gedouu/vite-plugin-generate-html#readme",
   "devDependencies": {
-    "@types/node": "^24.3.0",
-    "rollup": "^4.46.4",
+    "@types/node": "^25.9.3",
+    "rollup": "^4.62.0",
     "ts-node": "^10.9.2",
-    "typescript": "^5.9.2"
+    "typescript": "^6.0.3"
   },
   "keywords": [
     "vite-plugin",
@@ -56,6 +57,7 @@
     "plugin"
   ],
   "engines": {
-    "node": "^14.18.0 || >=16.0.0"
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
   }
 }

@@ -1,21 +1,21 @@
 {
   "compilerOptions": {
-    "target": "ES5",
+    "target": "ES2018",
     "module": "ES2015",
     "allowSyntheticDefaultImports": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "esModuleInterop": true,
     "noUnusedLocals": true,
+    "rootDir": "./src",
     "outDir": "./dist",
     "sourceMap": true,
     "preserveConstEnums": true,
     "strict": true,
     "noImplicitAny": false,
     "types": ["node"],
-    "baseUrl": ".",
     "declaration": true,
     "declarationDir": "./dist"
   },
-  "include": ["src/*", "*.d.ts"],
+  "include": ["src/**/*", "*.d.ts"],
   "exclude": ["node_modules"]
 }
